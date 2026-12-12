@@ -3,6 +3,7 @@ langchain
 langchain-community
 langchain-groq
 langchain-text-splitters
+langchain-chroma
 chromadb
 pymupdf
 fastembed

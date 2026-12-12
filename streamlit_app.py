@@ -4,16 +4,21 @@ import os
 
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
-from rag_pipeline import retriever
+from rag_pipeline import retriever, pdf_ready
+
 
 
 load_dotenv()
+
+
 
 st.set_page_config(
     page_title="NEXUS AI",
     page_icon="🤖",
     layout="wide"
 )
+
+
 
 API_KEY = os.getenv("GROQ_API_KEY")
 
@@ -23,12 +28,12 @@ except Exception:
     pass
 
 
-# Chat history
+
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 
-# Sidebar
+
 with st.sidebar:
 
     st.title("🤖 NEXUS AI")
@@ -46,7 +51,8 @@ with st.sidebar:
 
     st.divider()
 
-    # Save conversation
+    st.subheader("💾 Conversation")
+
     history = ""
 
     for message in st.session_state.messages:
@@ -56,9 +62,10 @@ with st.sidebar:
         )
 
     st.download_button(
-        "💾 Save History",
-        history,
+        "Save History",
+        data=history if history else "No conversation yet.",
         file_name="nexus_chat_history.txt",
+        mime="text/plain",
         use_container_width=True
     )
 
@@ -69,7 +76,7 @@ with st.sidebar:
     st.write("""
     - Streamlit
     - LangChain
-    - Groq API
+    - Groq AI
     - FastEmbed
     - ChromaDB
     - PyMuPDF
@@ -83,44 +90,62 @@ with st.sidebar:
     )
 
 
-# Main page
+
 st.title("✨ NEXUS AI")
 
 st.subheader("Your Intelligent PDF Assistant")
 
 st.write(
-    "Ask questions about your PDF documents "
-    "and receive intelligent answers."
+    "Upload your knowledge into PDFs and ask questions. "
+    "NEXUS AI finds relevant information and generates "
+    "clear, intelligent answers."
 )
 
 st.divider()
 
 
-# Features
+
 col1, col2, col3 = st.columns(3)
 
 with col1:
     with st.container(border=True):
         st.subheader("📚 PDF Documents")
-        st.write("Your personal knowledge base.")
+        st.write("Search your personal PDF knowledge base.")
 
 with col2:
     with st.container(border=True):
-        st.subheader("⚡ Fast Search")
-        st.write("Find relevant information.")
+        st.subheader("⚡ Smart Search")
+        st.write("Find relevant information using local embeddings.")
 
 with col3:
     with st.container(border=True):
         st.subheader("🤖 AI Answers")
-        st.write("Get clear explanations.")
+        st.write("Get clear answers powered by Groq AI.")
 
 
 st.divider()
 
-st.subheader("💬 Conversation")
 
 
-# Show previous messages
+st.subheader("📄 Knowledge Base")
+
+if pdf_ready:
+    st.success("Your PDF knowledge base is ready!")
+else:
+    st.warning(
+        "No PDF documents found. Add PDF files to the data folder "
+        "and restart the app."
+    )
+
+
+st.divider()
+
+
+
+st.subheader("💬 Chat with NEXUS AI")
+
+
+
 for message in st.session_state.messages:
 
     with st.chat_message(message["role"]):
@@ -139,12 +164,15 @@ for message in st.session_state.messages:
                 )
 
 
-# Ask question
-question = st.chat_input("Ask anything about your PDFs...")
+
+question = st.chat_input(
+    "Ask anything about your PDF documents..."
+)
 
 
 if question:
 
+    # Display user question
     st.session_state.messages.append({
         "role": "user",
         "content": question
@@ -153,12 +181,23 @@ if question:
     with st.chat_message("user"):
         st.write(question)
 
+
+    
     with st.chat_message("assistant"):
 
         try:
 
             if not API_KEY:
-                raise ValueError("Groq API key is missing.")
+                raise ValueError(
+                    "Groq API key is missing. "
+                    "Add GROQ_API_KEY to Streamlit Cloud Secrets."
+                )
+
+            if not pdf_ready:
+                raise ValueError(
+                    "No PDF documents are available. "
+                    "Please add PDFs to the data folder."
+                )
 
             llm = ChatGroq(
                 model="openai/gpt-oss-20b",
@@ -166,9 +205,9 @@ if question:
                 groq_api_key=API_KEY
             )
 
-            with st.spinner("Thinking..."):
+            with st.spinner("NEXUS AI is thinking..."):
 
-                # Search PDF documents
+                # Search relevant PDF content
                 results = retriever.invoke(question)
 
                 if results:
@@ -178,44 +217,56 @@ if question:
                     )
 
                     prompt = f"""
-You are NEXUS AI, a helpful PDF assistant.
+You are NEXUS AI, an intelligent PDF assistant.
 
-Answer the question clearly and simply.
-
-Use the PDF information below.
-Explain the topic naturally.
-Do not list document chunks.
-Do not invent information.
-
-If the answer is not in the PDFs,
-say that clearly.
+Instructions:
+- Answer clearly and simply.
+- Use the supplied PDF information.
+- Explain the answer naturally.
+- Do not list document chunks.
+- Do not invent facts.
+- If the answer is not in the PDFs, say so clearly.
 
 PDF INFORMATION:
 {context}
 
-QUESTION:
+USER QUESTION:
 {question}
 
 ANSWER:
 """
 
-                    answer = llm.invoke(prompt).content
+                    response = llm.invoke(prompt)
+
+                    answer = response.content
 
                     source = {
                         "content": results[0].page_content,
                         "name": os.path.basename(
-                            results[0].metadata.get("source", "Unknown")
+                            results[0].metadata.get(
+                                "source", "Unknown"
+                            )
                         ),
-                        "page": results[0].metadata.get("page", 0) + 1
+                        "page": results[0].metadata.get(
+                            "page", 0
+                        ) + 1
                     }
 
                 else:
 
-                    answer = "Sorry, I couldn't find relevant information in your PDFs."
+                    answer = (
+                        "Sorry, I couldn't find relevant "
+                        "information in your PDFs."
+                    )
+
                     source = None
 
+
+            # Display answer
             st.markdown(answer)
 
+
+            # Display source
             if source:
 
                 with st.expander("📄 View Source Document"):
@@ -227,17 +278,31 @@ ANSWER:
                         f"Page: {source['page']}"
                     )
 
+
+            # Save assistant message
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": answer,
                 "source": source
             })
 
+
         except Exception as e:
 
-            st.error(f"Something went wrong: {e}")
+            error_message = f"Sorry, something went wrong: {e}"
+
+            st.error(error_message)
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": error_message,
+                "source": None
+            })
 
 
+# Footer
 st.divider()
 
-st.caption("🤖 NEXUS AI | Your Documents • Your Knowledge • Your AI")
+st.caption(
+    "🤖 NEXUS AI | Your Documents • Your Knowledge • Your AI"
+)
