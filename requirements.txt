@@ -1,10 +1,5 @@
 streamlit
-langchain
-langchain-community
-langchain-groq
-langchain-text-splitters
-langchain-chroma
-chromadb
+groq
 pymupdf
-fastembed
+scikit-learn
 python-dotenv
