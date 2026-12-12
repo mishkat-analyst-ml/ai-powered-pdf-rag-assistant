@@ -6,3 +6,4 @@ langchain-text-splitters
 chromadb
 pymupdf
 fastembed
+python-dotenv
