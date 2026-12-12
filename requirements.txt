@@ -6,4 +6,4 @@ langchain-ollama
 langchain-text-splitters
 chromadb
 pymupdf
-pypdfloader
+
