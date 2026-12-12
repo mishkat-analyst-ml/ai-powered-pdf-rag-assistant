@@ -1,9 +1,8 @@
-
 streamlit
 langchain
 langchain-community
-langchain-ollama
+langchain-groq
 langchain-text-splitters
 chromadb
 pymupdf
-
+fastembed

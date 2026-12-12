@@ -1,29 +1,40 @@
+
 import streamlit as st
+import os
+
+from dotenv import load_dotenv
+from langchain_groq import ChatGroq
 from rag_pipeline import retriever
 
+
+load_dotenv()
+
 st.set_page_config(
-    page_title="NEXUS AI | RAG Assistant",
+    page_title="NEXUS AI",
     page_icon="🤖",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    layout="wide"
 )
 
+API_KEY = os.getenv("GROQ_API_KEY")
+
+try:
+    API_KEY = st.secrets["GROQ_API_KEY"]
+except Exception:
+    pass
+
+
+# Chat history
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 
-
-
+# Sidebar
 with st.sidebar:
 
     st.title("🤖 NEXUS AI")
-    st.caption("INTELLIGENT RAG ASSISTANT")
+    st.caption("PDF KNOWLEDGE ASSISTANT")
 
     st.divider()
-
-    st.success("System Ready")
-
-    st.markdown("### ⚙️ Workspace")
 
     if st.button("➕ New Chat", use_container_width=True):
         st.session_state.messages = []
@@ -35,115 +46,104 @@ with st.sidebar:
 
     st.divider()
 
-    st.markdown("### 🧠 Technologies")
+    # Save conversation
+    history = ""
 
-    st.markdown("""
-    - 🔗 LangChain
-    - 🗄️ ChromaDB
-    - 🦙 Ollama
-    - 🐍 Python
-    - 🎈 Streamlit
-    """)
+    for message in st.session_state.messages:
+        history += (
+            f"\n{message['role'].upper()}:\n"
+            f"{message['content']}\n"
+        )
+
+    st.download_button(
+        "💾 Save History",
+        history,
+        file_name="nexus_chat_history.txt",
+        use_container_width=True
+    )
 
     st.divider()
 
-    st.markdown("### 📊 Workspace Stats")
+    st.subheader("🧠 Technologies")
+
+    st.write("""
+    - Streamlit
+    - LangChain
+    - Groq API
+    - FastEmbed
+    - ChromaDB
+    - PyMuPDF
+    """)
+
+    st.divider()
 
     st.metric(
         "Total Messages",
         len(st.session_state.messages)
     )
 
-    st.caption("NEXUS AI • Version 1.0")
 
-
-
-
+# Main page
 st.title("✨ NEXUS AI")
 
-st.subheader("Your Intelligent PDF Knowledge Assistant")
+st.subheader("Your Intelligent PDF Assistant")
 
 st.write(
-    "Ask questions and discover information "
-    "from your PDF documents using semantic search."
+    "Ask questions about your PDF documents "
+    "and receive intelligent answers."
 )
 
 st.divider()
 
 
-
+# Features
 col1, col2, col3 = st.columns(3)
 
 with col1:
     with st.container(border=True):
         st.subheader("📚 PDF Documents")
-        st.write("Search your document knowledge base.")
+        st.write("Your personal knowledge base.")
 
 with col2:
     with st.container(border=True):
-        st.subheader("⚡ Semantic Search")
-        st.write("Find relevant information by meaning.")
+        st.subheader("⚡ Fast Search")
+        st.write("Find relevant information.")
 
 with col3:
     with st.container(border=True):
-        st.subheader("🧠 AI Knowledge")
-        st.write("Retrieve context from your documents.")
+        st.subheader("🤖 AI Answers")
+        st.write("Get clear explanations.")
 
 
 st.divider()
 
-
-
 st.subheader("💬 Conversation")
 
-if not st.session_state.messages:
 
-    with st.container(border=True):
-        st.info(
-            "Welcome to NEXUS AI! "
-            "Ask your first question about your PDF documents below."
-        )
+# Show previous messages
+for message in st.session_state.messages:
 
-else:
+    with st.chat_message(message["role"]):
 
-    for message in st.session_state.messages:
+        st.markdown(message["content"])
 
-        with st.chat_message(message["role"]):
+        if message["role"] == "assistant" and message.get("source"):
 
-            st.markdown(message["content"])
+            with st.expander("📄 View Source Document"):
 
-            if message["role"] == "assistant":
+                st.write(message["source"]["content"])
 
-                sources = message.get("sources", [])
-
-                if sources:
-
-                    with st.expander("📂 View Retrieved Sources"):
-
-                        for i, source in enumerate(sources, 1):
-
-                            st.markdown(f"**Document Chunk {i}**")
-
-                            st.write(source["content"])
-
-                            st.caption(
-                                f"Source: {source['source']} | "
-                                f"Page: {source['page']}"
-                            )
+                st.caption(
+                    f"Document: {message['source']['name']} | "
+                    f"Page: {message['source']['page']}"
+                )
 
 
-
-
-question = st.chat_input(
-    "💬 Ask anything about your PDF documents..."
-)
-
-
+# Ask question
+question = st.chat_input("Ask anything about your PDFs...")
 
 
 if question:
-
-    # Display user question
 
     st.session_state.messages.append({
         "role": "user",
@@ -151,95 +151,93 @@ if question:
     })
 
     with st.chat_message("user"):
-        st.markdown(question)
-
-    
+        st.write(question)
 
     with st.chat_message("assistant"):
 
-        with st.spinner("🔎 Searching your knowledge base..."):
+        try:
 
-            try:
+            if not API_KEY:
+                raise ValueError("Groq API key is missing.")
 
+            llm = ChatGroq(
+                model="openai/gpt-oss-20b",
+                temperature=0,
+                groq_api_key=API_KEY
+            )
+
+            with st.spinner("Thinking..."):
+
+                # Search PDF documents
                 results = retriever.invoke(question)
-
-                sources = []
-
-                for doc in results:
-
-                    sources.append({
-                        "content": doc.page_content,
-                        "source": doc.metadata.get(
-                            "source", "Unknown"
-                        ),
-                        "page": doc.metadata.get(
-                            "page", "Unknown"
-                        )
-                    })
 
                 if results:
 
-                    response = (
-                        f"✅ **Search completed successfully!**\n\n"
-                        f"Found **{len(results)} relevant document "
-                        f"chunks** for your question."
+                    context = "\n\n".join(
+                        doc.page_content for doc in results
                     )
 
-                    st.success("Relevant information found!")
+                    prompt = f"""
+You are NEXUS AI, a helpful PDF assistant.
 
-                    st.markdown(response)
+Answer the question clearly and simply.
 
-                    with st.expander("📂 Explore Retrieved Documents"):
+Use the PDF information below.
+Explain the topic naturally.
+Do not list document chunks.
+Do not invent information.
 
-                        for i, source in enumerate(sources, 1):
+If the answer is not in the PDFs,
+say that clearly.
 
-                            st.markdown(f"**Document Chunk {i}**")
+PDF INFORMATION:
+{context}
 
-                            st.write(source["content"])
+QUESTION:
+{question}
 
-                            st.caption(
-                                f"Source: {source['source']} | "
-                                f"Page: {source['page']}"
-                            )
+ANSWER:
+"""
+
+                    answer = llm.invoke(prompt).content
+
+                    source = {
+                        "content": results[0].page_content,
+                        "name": os.path.basename(
+                            results[0].metadata.get("source", "Unknown")
+                        ),
+                        "page": results[0].metadata.get("page", 0) + 1
+                    }
 
                 else:
 
-                    response = (
-                        "I couldn't find relevant information "
-                        "in your PDF documents."
+                    answer = "Sorry, I couldn't find relevant information in your PDFs."
+                    source = None
+
+            st.markdown(answer)
+
+            if source:
+
+                with st.expander("📄 View Source Document"):
+
+                    st.write(source["content"])
+
+                    st.caption(
+                        f"Document: {source['name']} | "
+                        f"Page: {source['page']}"
                     )
 
-                    st.warning(response)
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": answer,
+                "source": source
+            })
 
-                # Save assistant response
+        except Exception as e:
 
-                st.session_state.messages.append({
-                    "role": "assistant",
-                    "content": response,
-                    "sources": sources
-                })
-
-            except Exception as e:
-
-                response = f"Something went wrong: {e}"
-
-                st.error(response)
-
-                st.session_state.messages.append({
-                    "role": "assistant",
-                    "content": response,
-                    "sources": []
-                })
-
-
+            st.error(f"Something went wrong: {e}")
 
 
 st.divider()
 
-st.caption(
-    "🤖 NEXUS AI | Powered by LangChain, ChromaDB and Ollama"
-)
-
-st.caption(
-    "Your Documents • Your Knowledge • Your AI Workspace"
-)
+st.caption("🤖 NEXUS AI | Your Documents • Your Knowledge • Your AI")
